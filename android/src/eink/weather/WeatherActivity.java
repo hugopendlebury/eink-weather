@@ -36,6 +36,8 @@ public class WeatherActivity extends Activity {
     private TextView status;
     private Config config;
     private volatile boolean refreshing;
+    /** Settings changed (a turn) while a refresh was already downloading the old image: fetch again when it ends. */
+    private boolean refreshAgain;
     /** The forecast as downloaded, before the battery badge and rotation. */
     private Bitmap forecast;
     private BatteryBadge shownBattery;
@@ -168,6 +170,9 @@ public class WeatherActivity extends Activity {
 
     private void refresh(String why) {
         if (refreshing) {
+            if ("turn".equals(why)) {
+                refreshAgain = true;
+            }
             return;
         }
         refreshing = true;
@@ -190,6 +195,14 @@ public class WeatherActivity extends Activity {
 
     private void show(final Bitmap bitmap, String error) {
         refreshing = false;
+        if (refreshAgain) {
+            refreshAgain = false;
+            if (bitmap != null) {
+                forecast = bitmap;
+            }
+            refresh("turn");
+            return;
+        }
         AlarmReceiver.schedule(this, error == null ? config.intervalMinutes : Math.min(30, config.intervalMinutes));
         if (bitmap == null) {
             String when = new SimpleDateFormat("HH:mm", Locale.UK).format(new Date());
