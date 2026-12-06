@@ -29,7 +29,9 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends libeccodes-dev fonts-dejavu-core
       - name: Python packages
         # Ubuntu's eccodes CMake config references files the package doesn't ship: use the plain library instead
-        run: pip install -r requirements.txt --config-settings=cmake.define.CMAKE_DISABLE_FIND_PACKAGE_eccodes=ON
+        env:
+          SKBUILD_CMAKE_DEFINE: CMAKE_DISABLE_FIND_PACKAGE_eccodes=ON
+        run: pip install -r requirements.txt
       - name: Fetch and render
         run: |
           mkdir -p site
