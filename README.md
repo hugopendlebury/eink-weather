@@ -27,7 +27,8 @@ GitHub Actions (every 6 h, free)                         Sony PRS-T1 (Android 2.
   the chance of rain on a fixed 0–100 % scale and black bars for the forecast amount in mm per 3 h, plus the 48 h total. The daily
   table has a chance-of-rain gauge and the ensemble's median amount. Days only the ensemble reaches show rain only.
 - `occasions.py` swaps the header for a festive banner on special days: party poppers and confetti on birthdays (with
-  hearts on 14 February) and Santa's sleigh with reindeer on Christmas Day. Edit `OCCASIONS` to add days or names. Preview one
+  hearts on 14 February), Santa's sleigh with reindeer on Christmas Day, and Big Ben at midnight with fireworks and a
+  popping champagne bottle on New Year's Day. Edit `OCCASIONS` to add days or names. Preview one
   with `render.py --date 2026-12-25`.
 - `.github/workflows/forecast.yml` runs both four times a day and force-pushes `site/` as a single commit to `gh-pages`.
 

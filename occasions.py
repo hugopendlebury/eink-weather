@@ -19,6 +19,7 @@ OCCASIONS: dict[tuple[int, int], tuple[str, str]] = {
     (7, 1): ("birthday", "Happy Birthday!"),
     (9, 28): ("birthday", "Happy Birthday!"),
     (12, 25): ("christmas", "Merry Christmas!"),
+    (1, 1): ("newyear", "Happy New Year!"),
 }
 
 
@@ -32,6 +33,8 @@ def draw_header(d: ImageDraw.ImageDraw, kind: str, message: str, font: ImageFont
     d.rectangle([0, 0, width, height], fill=BLACK)
     if kind == "christmas":
         _christmas(d, message, font, width, height, rng)
+    elif kind == "newyear":
+        _new_year(d, message, font, width, height, rng)
     else:
         _birthday(d, message, font, width, height, rng, hearts=kind == "birthday-hearts")
 
@@ -184,3 +187,90 @@ def _christmas(d: ImageDraw.ImageDraw, message: str, font: ImageFont.FreeTypeFon
         ry = height - 22 - i * 4
         d.line([reins, (rx + 10, ry - 3)], fill=LIGHT, width=1)
         _reindeer(d, rx, ry, phase=i % 2, nose=(i == 1))
+
+
+# --- new year ------------------------------------------------------------------------------------------
+
+def _big_ben(d: ImageDraw.ImageDraw, cx: float, base: float) -> None:
+    """The Elizabeth Tower with its clock at midnight, and a low run of the Houses of Parliament to its right."""
+    # Parliament: a long low roofline with little pinnacles
+    d.rectangle([cx + 8, base - 13, cx + 78, base], fill=MID)
+    for px in range(int(cx) + 12, int(cx) + 78, 7):
+        d.polygon([(px - 2, base - 13), (px + 2, base - 13), (px, base - 18)], fill=MID)
+    for wx in range(int(cx) + 12, int(cx) + 76, 5):
+        d.line([(wx, base - 10), (wx, base - 4)], fill=BLACK, width=1)
+    # tower shaft
+    d.rectangle([cx - 7, base - 22, cx + 7, base], fill=WHITE)
+    for lx in (cx - 3, cx + 3):
+        d.line([(lx, base - 20), (lx, base - 2)], fill=MID, width=1)
+    # clock stage, a little wider
+    top = base - 39
+    d.rectangle([cx - 9, top, cx + 9, base - 22], fill=WHITE)
+    fy = top + 8.5
+    d.ellipse([cx - 7, fy - 7, cx + 7, fy + 7], fill=BLACK)
+    d.ellipse([cx - 6, fy - 6, cx + 6, fy + 6], fill=LIGHT)
+    for a in range(0, 360, 90):  # 12, 3, 6, 9 marks
+        r = math.radians(a)
+        d.line([(cx + math.sin(r) * 4.5, fy - math.cos(r) * 4.5), (cx + math.sin(r) * 6, fy - math.cos(r) * 6)],
+               fill=BLACK, width=1)
+    d.line([(cx, fy), (cx, fy - 5.5)], fill=BLACK, width=1)  # minute hand at 12
+    d.line([(cx, fy), (cx, fy - 3.5)], fill=BLACK, width=2)  # hour hand at 12
+    d.point((cx, fy), fill=WHITE)
+    # belfry with arches, then the spire and corner pinnacles
+    d.rectangle([cx - 8, top - 5, cx + 8, top], fill=WHITE)
+    for ax in (cx - 4, cx, cx + 4):
+        d.line([(ax, top - 4), (ax, top - 1)], fill=MID, width=1)
+    d.polygon([(cx - 8, top - 5), (cx + 8, top - 5), (cx, top - 14)], fill=WHITE)
+    for px in (cx - 8, cx + 8):
+        d.line([(px, top - 5), (px, top - 8)], fill=WHITE, width=2)
+
+
+def _firework(d: ImageDraw.ImageDraw, x: float, y: float, r: float, rng: random.Random) -> None:
+    n = rng.choice([10, 12, 14])
+    for i in range(n):
+        a = 2 * math.pi * i / n + rng.uniform(-0.1, 0.1)
+        inner, outer = r * 0.3, r * rng.uniform(0.8, 1.0)
+        d.line([(x + math.cos(a) * inner, y + math.sin(a) * inner), (x + math.cos(a) * outer, y + math.sin(a) * outer)],
+               fill=rng.choice([WHITE, LIGHT]), width=1)
+        d.point((x + math.cos(a) * (outer + 2), y + math.sin(a) * (outer + 2)), fill=WHITE)
+
+
+def _champagne(d: ImageDraw.ImageDraw, base: tuple[float, float], angle: float, rng: random.Random) -> None:
+    """A champagne bottle from the middle of its base, its neck pointing at `angle`, mid-pop: the cork flying off
+    and a spray of foam and bubbles."""
+    ux, uy = math.cos(angle), math.sin(angle)
+    px, py = -uy, ux
+
+    def at(along: float, across: float) -> tuple[float, float]:
+        return base[0] + ux * along + px * across, base[1] + uy * along + py * across
+
+    outline = [(0, -7), (26, -7), (32, -3), (44, -3), (44, 3), (32, 3), (26, 7), (0, 7)]
+    d.polygon([at(a, c) for a, c in outline], fill=WHITE)
+    d.polygon([at(a, c) for a, c in [(7, -7), (18, -7), (18, 7), (7, 7)]], fill=MID)      # label
+    d.polygon([at(a, c) for a, c in [(9, -4), (16, -4), (16, 4), (9, 4)]], fill=LIGHT)
+    d.polygon([at(a, c) for a, c in [(35, -3.5), (44, -3.5), (44, 3.5), (35, 3.5)]], fill=LIGHT)  # foil
+    # the cork, in flight, with motion lines behind it
+    d.polygon([at(a, c) for a, c in [(74, -4), (84, -5), (84, 5), (74, 4)]], fill=WHITE)
+    d.line([at(84, -5), at(84, 5)], fill=MID, width=1)
+    for c in (-6, 0, 6):
+        d.line([at(64, c), at(71, c)], fill=LIGHT, width=1)
+    # foam spray and bubbles, in a cone out of the neck
+    for _ in range(30):
+        along = rng.uniform(46, 64)
+        spread = (along - 40) * 0.6
+        x, y = at(along, rng.uniform(-spread, spread))
+        r = rng.uniform(0.8, 2.6)
+        if rng.random() < 0.5:
+            d.ellipse([x - r, y - r, x + r, y + r], outline=WHITE)
+        else:
+            d.ellipse([x - r, y - r, x + r, y + r], fill=rng.choice([WHITE, LIGHT]))
+
+
+def _new_year(d: ImageDraw.ImageDraw, message: str, font: ImageFont.FreeTypeFont, width: int, height: int,
+              rng: random.Random) -> None:
+    d.text((width / 2 + 4, height / 2), message, font=font, fill=WHITE, anchor="mm")
+    _big_ben(d, 26, height)
+    _firework(d, 132, 15, 11, rng)
+    _firework(d, 160, 34, 7, rng)
+    _firework(d, 112, 36, 5, rng)
+    _champagne(d, (width - 18, height - 9), math.radians(-148), rng)
