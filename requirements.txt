@@ -1,0 +1,4 @@
+# gribtoarrow is not yet on PyPI with from_url: build it from a pinned commit of main (pip caches the wheel)
+gribtoarrow @ git+https://github.com/hugopendlebury/gribtoarrow@86c12a3c340a051b82fc42631c346de81136f11e
+pyarrow>=14
+pillow>=10.1

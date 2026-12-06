@@ -1,0 +1,73 @@
+# eink-weather
+
+A forecast for Lamberhurst, Kent, on an old Sony PRS-T1 e-reader.
+
+```
+GitHub Actions (every 6 h, free)                         Sony PRS-T1 (Android 2.2, rooted)
+  fetch.py   ECMWF open data --gribtoarrow--> weather.json    eink-weather.apk
+  render.py  -> 600x800 16-grey weather.png  --gh-pages-->    wakes every 3 h, Wi-Fi on, SNTP time,
+                                                              HTTPS GET with its own TLS 1.3 stack,
+                                                              full-screen image, Wi-Fi off
+```
+
+## Server side
+
+- `fetch.py` downloads, for each forecast step of the newest complete ECMWF IFS 0.25° run, only the GRIB messages it needs:
+  2t, 10u/10v, 10fg, tp, tcc and msl. It uses `GribReader.from_url(..., where={"param": [...]})` and the ECMWF `.index` files,
+  about 3 MB per step instead of about 120 MB. It takes the nearest grid point to Lamberhurst (51.100 N, 0.391 E) with
+  `with_locations`, and writes `weather.json`: °C, m/s, mm per interval, cloud %, hPa.
+- **Chance of rain** comes from the ECMWF ensemble (ENS, 50 runs at 0.25°): only `tp` for every run, every 6 h out to 144 h,
+  about 18 MB per step and about 450 MB per update. Each 6 h block gets the share of runs with at least 0.2 mm, and
+  each (UTC) day gets the share with at least 1 mm plus the runs' median and 90th-percentile amounts. `--no-ensemble`
+  skips it. It took about 5 min on a slow home link; a GitHub runner is much faster.
+- `render.py` draws `weather.png`: 600×800 portrait (the T1's native orientation), quantised to the panel's 16 greys, with
+  current conditions, a 48 h temperature line, and under it on the same time axis a rain panel. The panel has grey columns for
+  the chance of rain on a fixed 0–100 % scale and black bars for the forecast amount in mm per 3 h, plus the 48 h total. The daily
+  table has a chance-of-rain gauge and the ensemble's median amount. Days only the ensemble reaches show rain only.
+- `.github/workflows/forecast.yml` runs both four times a day and force-pushes `site/` as a single commit to `gh-pages`.
+
+Local run:
+
+```sh
+uv venv .venv && uv pip install --python .venv/bin/python -r requirements.txt truststore
+.venv/bin/python fetch.py --out site/weather.json && .venv/bin/python render.py
+```
+
+`truststore` is optional. It makes Python use the macOS keychain if its own CA bundle is missing.
+
+## Reader side (`android/`)
+
+`./build.sh` builds `build/eink-weather.apk` without Gradle or an Android SDK install. It downloads pinned, SHA-256-checked
+tools into `.tools/`: the API 8 android.jar, R8, aapt2, apksig and BouncyCastle 1.87. It then:
+
+1. compiles against the Android 2.2 android.jar;
+2. uses R8 to shrink BouncyCastle (to about 4,200 methods) and move it into `eink.weather.z`, so it can't clash with the old
+   `org.bouncycastle` built into Android 2.2;
+3. checks, with `tools/check_api.py`, that every platform method the shrunk code calls exists in API 8;
+4. runs the shrunk TLS code on the desktop JVM against GitHub Pages, including rejection tests for an untrusted root and an
+   expired certificate (`SKIP_NET_TEST=1` skips this);
+5. signs the APK with v1 signing and SHA-1 digests, which is what Android 2.2 verifies.
+
+Why its own TLS: Android 2.2 only supports TLS 1.0, and GitHub Pages needs TLS 1.2 or later. The app uses BouncyCastle's
+low-level TLS client (TLS 1.3/1.2, SNI) over a plain socket. It trusts only the bundled ISRG/Let's Encrypt roots in
+`assets/roots/`, and checks certificate dates against SNTP time, because the reader's clock resets when its battery runs flat.
+
+The app's behaviour:
+- It shows the last image full screen. Tap the screen to refresh.
+- An `AlarmManager` RTC_WAKEUP alarm refreshes it every `interval_minutes`. If a refresh fails, it retries after 30 minutes.
+- If the app switched Wi-Fi on, it switches it off again afterwards.
+- It does a black flash before drawing, to clear e-ink ghosting.
+- It keeps the screen on only while on USB power. Set `keep_awake=always` for a permanently powered display.
+- Settings come from `eink_weather.txt` in the root of the READER volume (see `android/eink_weather.txt`).
+- It logs to logcat and to `eink_weather.log` on the READER volume.
+
+Installing it needs a **rooted** PRS-T1 with adb, which the stock firmware can't do. See the MobileRead PRS-T1 forum for the root
+package that matches your firmware (Settings > About). Back up the READER volume first. Then run `android/install.sh`.
+
+## Not yet verified on the device
+
+- That the app starts and draws on the T1. It is built for API 8 and its API use was checked, but it has not run on Dalvik yet.
+- The speed of the pure-Java TLS 1.3 handshake on the 800 MHz i.MX508. It takes 0.25 s on a desktop JVM, so expect a few seconds.
+- What the T1 shows when it goes to sleep. Sony's sleep screen may cover the forecast when on battery, which is why
+  `keep_awake=charging` is the default.
+- Whether the black flash triggers a full e-ink refresh with Sony's EPD driver.

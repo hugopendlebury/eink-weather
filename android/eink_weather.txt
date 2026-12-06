@@ -1,0 +1,8 @@
+# Copy to the root of the reader's internal storage (the READER volume over USB). All lines are optional.
+url=https://hugopendlebury.github.io/eink-weather/weather.png
+interval_minutes=180
+ntp=pool.ntp.org
+# charging = keep the screen on only while on USB power (recommended); always | never
+keep_awake=charging
+wifi_off_after=true
+flash=true
