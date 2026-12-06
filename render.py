@@ -10,6 +10,7 @@ import argparse
 import json
 import math
 import sys
+import urllib.request
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -381,14 +382,23 @@ def render(doc: dict, today: date | None = None, layout: Layout = PORTRAIT) -> I
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--json", default="site/weather.json")
+    parser.add_argument("--json", default="site/weather.json", help="A path, or a URL such as the published "
+                        "https://hugopendlebury.github.io/eink-weather/weather.json")
     parser.add_argument("--out", default="site/weather.png")
     parser.add_argument("--orientation", choices=["portrait", "landscape"], default="portrait",
                         help="portrait: 600x800 (the reader upright); landscape: 800x600 (the reader on its side)")
     parser.add_argument("--date", help="Pretend it is this day (YYYY-MM-DD), e.g. to preview a special day's header")
     args = parser.parse_args(argv)
-    with open(args.json) as f:
-        doc = json.load(f)
+    if args.json.startswith(("http://", "https://")):
+        with urllib.request.urlopen(args.json, timeout=30) as r:
+            doc = json.load(r)
+    else:
+        with open(args.json) as f:
+            doc = json.load(f)
+    age = datetime.now(TZ) - local(doc["generated"])
+    if age > timedelta(hours=7):
+        print(f"warning: {args.json} was made {age.total_seconds() / 3600:.0f} h ago; run fetch.py, or use "
+              f"--json https://hugopendlebury.github.io/eink-weather/weather.json", file=sys.stderr)
     today = datetime.strptime(args.date, "%Y-%m-%d").date() if args.date else None
     layout = LANDSCAPE if args.orientation == "landscape" else PORTRAIT
     render(doc, today, layout).save(args.out, optimize=True)
