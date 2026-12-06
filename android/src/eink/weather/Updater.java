@@ -38,8 +38,23 @@ final class Updater {
         this.log = log;
     }
 
-    /** Runs on a background thread and calls {@code done} there. */
+    /**
+     * Runs on a background thread and calls {@code done} there, only after Wi-Fi is back as it was, so a refresh started
+     * from {@code done} can't have Wi-Fi switched off underneath it.
+     */
     void run(Done done) {
+        final Bitmap[] result = new Bitmap[1];
+        final String[] error = new String[1];
+        attempt(new Done() {
+            public void done(Bitmap bitmap, String message) {
+                result[0] = bitmap;
+                error[0] = message;
+            }
+        });
+        done.done(result[0], error[0]);
+    }
+
+    private void attempt(Done done) {
         WifiManager wifi = (WifiManager) context.getSystemService(Context.WIFI_SERVICE);
         WifiManager.WifiLock wifiLock = wifi.createWifiLock("EinkWeather");
         boolean switchedOn = false;
