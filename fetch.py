@@ -20,6 +20,8 @@ from datetime import datetime, timedelta, timezone
 import pyarrow as pa
 from gribtoarrow import GribReader
 
+import config
+
 try:  # use the OS trust store when available (e.g. behind a TLS-inspecting proxy); optional
     import truststore
 
@@ -27,7 +29,6 @@ try:  # use the OS trust store when available (e.g. behind a TLS-inspecting prox
 except ImportError:
     pass
 
-LOCATION = {"name": "Lamberhurst", "lat": 51.100, "lon": 0.391}
 
 BASE = "https://data.ecmwf.int/forecasts"
 # 2 m temperature, 10 m wind, 10 m gust (max since the previous step), total precipitation (accumulated
@@ -197,6 +198,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default="site/weather.json")
     parser.add_argument("--no-ensemble", action="store_true", help="Skip the chance of rain (about 450 MB less)")
+    parser.add_argument("--config", default=str(config.DEFAULT_PATH), help="Settings file (default: config.toml)")
     parser.add_argument("--run", help="Run to read, e.g. 2026120600 (default: the latest complete run)")
     args = parser.parse_args(argv)
 
@@ -204,7 +206,9 @@ def main(argv: list[str] | None = None) -> int:
     run = (datetime.strptime(args.run, "%Y%m%d%H").replace(tzinfo=timezone.utc) if args.run else latest_run(now))
     print(f"ECMWF IFS {run:%Y-%m-%d %H}z", file=sys.stderr)
 
-    locations = pa.table({"name": [LOCATION["name"]], "lat": [LOCATION["lat"]], "lon": [LOCATION["lon"]]})
+    cfg = config.load(args.config)
+    print(f"{cfg.name}: {cfg.lat:.3f}, {cfg.lon:.3f}", file=sys.stderr)
+    locations = pa.table({"name": [cfg.name], "lat": [cfg.lat], "lon": [cfg.lon]})
     steps = steps_for(run.hour)
     with ThreadPoolExecutor(max_workers=6) as pool:
         results = dict(zip(steps, pool.map(lambda s: read_step(run, s, locations), steps)))
@@ -244,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"ensemble failed, skipping the chance of rain: {e!r}", file=sys.stderr)
 
     doc = {
-        "location": LOCATION,
+        "location": cfg.location,
         "model": "ECMWF IFS 0.25° open data",
         "run": run.isoformat().replace("+00:00", "Z"),
         "generated": now.replace(microsecond=0).isoformat().replace("+00:00", "Z"),

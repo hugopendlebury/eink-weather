@@ -5,6 +5,10 @@ on:
     # ECMWF open data runs are complete about 7-8 h after 00/06/12/18z; these pick up each new run
     - cron: "20 2,8,14,20 * * *"
   workflow_dispatch:
+  # a changed place or birthday shows up straight away
+  push:
+    branches: [main]
+    paths: [config.toml]
 
 permissions:
   contents: write

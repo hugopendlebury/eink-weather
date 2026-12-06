@@ -1,6 +1,7 @@
 """Festive headers for special days: drawn in white and greys on the black 600x56 header bar.
 
-Edit OCCASIONS to add days or names; render.py calls draw_header() on those days instead of the usual header.
+Birthdays come from config.toml; Christmas Day and New Year's Day are built in. render.py calls draw_header() on
+those days instead of the usual header.
 """
 
 from __future__ import annotations
@@ -8,23 +9,31 @@ from __future__ import annotations
 import math
 import random
 from datetime import date
+from typing import Iterable
 
 from PIL import ImageDraw, ImageFont
 
 WHITE, LIGHT, MID, BLACK = 255, 204, 136, 0
 
 # (month, day) -> (kind, message)
-OCCASIONS: dict[tuple[int, int], tuple[str, str]] = {
-    (2, 14): ("birthday-hearts", "Happy Birthday!"),  # also Valentine's Day, hence the hearts
-    (7, 1): ("birthday", "Happy Birthday!"),
-    (9, 28): ("birthday", "Happy Birthday!"),
+HOLIDAYS: dict[tuple[int, int], tuple[str, str]] = {
     (12, 25): ("christmas", "Merry Christmas!"),
     (1, 1): ("newyear", "Happy New Year!"),
 }
 
 
-def occasion(day: date) -> tuple[str, str] | None:
-    return OCCASIONS.get((day.month, day.day))
+def occasion(day: date, birthdays: Iterable = ()) -> tuple[str, str] | None:
+    """(kind, message) for the header on this day, or None. A birthday wins over a holiday on the same day.
+
+    birthdays: config.Birthday items (anything with falls_on(day), name and hearts).
+    """
+    today = [b for b in birthdays if b.falls_on(day)]
+    if today:
+        names = [b.name for b in today]
+        who = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " & " + names[-1]
+        kind = "birthday-hearts" if any(b.hearts for b in today) else "birthday"
+        return kind, f"Happy Birthday {who}!"
+    return HOLIDAYS.get((day.month, day.day))
 
 
 def draw_header(d: ImageDraw.ImageDraw, kind: str, message: str, font: ImageFont.FreeTypeFont,

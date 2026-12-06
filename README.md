@@ -1,6 +1,13 @@
 # eink-weather
 
-A forecast for Lamberhurst, Kent, on an old Sony PRS-T1 e-reader.
+A weather forecast on an old Sony PRS-T1 e-reader, for Lamberhurst, Kent, or any place set in `config.toml`.
+
+![The forecast on a Sony PRS-T1, in landscape](docs/reader.jpg)
+
+The weather data is read with **GribReader** from Hugo Pendlebury's
+[gribtoarrow](https://github.com/hugopendlebury/gribtoarrow), which turns GRIB files into Apache Arrow tables. It
+downloads only the messages needed, using the `.index` files ECMWF publishes, and picks out the grid point nearest the
+location.
 
 ```
 GitHub Actions (every 6 h, free)                         Sony PRS-T1 (Android 2.2, rooted)
@@ -10,11 +17,30 @@ GitHub Actions (every 6 h, free)                         Sony PRS-T1 (Android 2.
                                                               full-screen image, Wi-Fi off
 ```
 
+## Settings: `config.toml`
+
+```toml
+[location]
+name = "Lamberhurst"   # shown in the header
+lat = 51.100           # degrees north (negative for south)
+lon = 0.391            # degrees east (negative for west)
+
+[[birthday]]           # one block per person; date is "dd-mm"
+date = "02-02"
+name = "Karen"
+# style = "hearts"     # hearts instead of confetti
+```
+
+Edit it and push (or edit it on GitHub): the workflow runs straight away and publishes the new images. On a birthday, the header
+shows "Happy Birthday Karen!" with party poppers; if several people share a day, the names are joined ("Karen & Holly").
+Christmas Day and New Year's Day have their own headers. A wrong date format stops the run with a message saying which
+entry is wrong.
+
 ## Server side
 
 - `fetch.py` downloads, for each forecast step of the newest complete ECMWF IFS 0.25° run, only the GRIB messages it needs:
   2t, 10u/10v, 10fg, tp, tcc and msl. It uses `GribReader.from_url(..., where={"param": [...]})` and the ECMWF `.index` files,
-  about 3 MB per step instead of about 120 MB. It takes the nearest grid point to Lamberhurst (51.100 N, 0.391 E) with
+  about 3 MB per step instead of about 120 MB. It takes the grid point nearest the location in `config.toml` with
   `with_locations`, and writes `weather.json`: °C, m/s, mm per interval, cloud %, hPa.
 - **Chance of rain** comes from the ECMWF ensemble (ENS, 50 runs at 0.25°): only `tp` for every run, every 6 h out to 144 h,
   about 18 MB per step and about 450 MB per update. Each 6 h block gets the share of runs with at least 0.2 mm, and
@@ -29,10 +55,9 @@ GitHub Actions (every 6 h, free)                         Sony PRS-T1 (Android 2.
 - The bottom-right corner (`BATTERY_BOX`, 88×26 px) is left blank. The reader app draws its battery level there.
 - `render.py --orientation landscape` draws the same content as 800×600 for a reader turned on its side. The workflow
   publishes both `weather.png` and `weather-landscape.png`.
-- `occasions.py` swaps the header for a festive banner on special days: party poppers and confetti on birthdays (with
-  hearts on 14 February), Santa's sleigh with reindeer on Christmas Day, and Big Ben at midnight with fireworks and a
-  popping champagne bottle on New Year's Day. Edit `OCCASIONS` to add days or names. Preview one
-  with `render.py --date 2026-12-25`.
+- `occasions.py` swaps the header for a festive banner on special days: party poppers and confetti, with the person's
+  name, on the birthdays in `config.toml`; Santa's sleigh with reindeer on Christmas Day; and Big Ben at midnight with
+  fireworks and a popping champagne bottle on New Year's Day. Preview one with `render.py --date 2027-09-28`.
 - `.github/workflows/forecast.yml` runs both four times a day and force-pushes `site/` as a single commit to `gh-pages`.
 
 Local run:

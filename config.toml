@@ -1,0 +1,22 @@
+# Settings for fetch.py and render.py. Edit this file and push: the next scheduled run uses it.
+
+[location]
+name = "Lamberhurst"   # shown in the header
+lat = 51.100           # degrees north (negative for south)
+lon = 0.391            # degrees east (negative for west)
+
+# One [[birthday]] block per person: date is "dd-mm". On the day the header shows
+# "Happy Birthday <name>!" with party poppers; add  style = "hearts"  to throw hearts instead of confetti.
+# Christmas Day and New Year's Day have their own headers.
+
+[[birthday]]
+date = "02-02"
+name = "Karen"
+
+[[birthday]]
+date = "01-07"
+name = "Hugo"
+
+[[birthday]]
+date = "28-09"
+name = "Holly"

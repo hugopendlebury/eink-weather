@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 from PIL import Image, ImageDraw, ImageFont
 
+import config
 from occasions import draw_header, occasion
 
 W, H = 600, 800
@@ -272,7 +273,7 @@ LANDSCAPE = Layout(
 )
 
 
-def render(doc: dict, today: date | None = None, layout: Layout = PORTRAIT) -> Image.Image:
+def render(doc: dict, today: date | None = None, layout: Layout = PORTRAIT, birthdays: list | None = None) -> Image.Image:
     L = layout
     W, H = L.width, L.height
     img = Image.new("L", (W, H), WHITE)
@@ -289,9 +290,13 @@ def render(doc: dict, today: date | None = None, layout: Layout = PORTRAIT) -> I
 
     # header
     today = today or now_utc.date()
-    special = occasion(today)
+    special = occasion(today, birthdays or [])
     if special:
-        draw_header(d, special[0], special[1], bold(32), W, 56, seed=today.toordinal())
+        # shrink a long message (several names) so it stays clear of the poppers at each end
+        size = 32
+        while size > 18 and d.textlength(special[1], font=bold(size)) > W - 150:
+            size -= 1
+        draw_header(d, special[0], special[1], bold(size), W, 56, seed=today.toordinal())
     else:
         d.rectangle([0, 0, W, 56], fill=BLACK)
         d.text((16, 28), doc["location"]["name"], font=bold(32), fill=WHITE, anchor="lm")
@@ -399,6 +404,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default="site/weather.png")
     parser.add_argument("--orientation", choices=["portrait", "landscape"], default="portrait",
                         help="portrait: 600x800 (the reader upright); landscape: 800x600 (the reader on its side)")
+    parser.add_argument("--config", default=str(config.DEFAULT_PATH), help="Settings file (default: config.toml)")
     parser.add_argument("--date", help="Pretend it is this day (YYYY-MM-DD), e.g. to preview a special day's header")
     args = parser.parse_args(argv)
     if args.json.startswith(("http://", "https://")):
@@ -413,7 +419,8 @@ def main(argv: list[str] | None = None) -> int:
               f"--json https://hugopendlebury.github.io/eink-weather/weather.json", file=sys.stderr)
     today = datetime.strptime(args.date, "%Y-%m-%d").date() if args.date else None
     layout = LANDSCAPE if args.orientation == "landscape" else PORTRAIT
-    render(doc, today, layout).save(args.out, optimize=True)
+    cfg = config.load(args.config)
+    render(doc, today, layout, cfg.birthdays).save(args.out, optimize=True)
     print(f"wrote {args.out}", file=sys.stderr)
     return 0
 
