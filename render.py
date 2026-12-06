@@ -10,10 +10,12 @@ import json
 import math
 import sys
 from collections import OrderedDict
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from PIL import Image, ImageDraw, ImageFont
+
+from occasions import draw_header, occasion
 
 W, H = 600, 800
 TZ = ZoneInfo("Europe/London")
@@ -24,8 +26,9 @@ COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "
 
 
 def font(size: int) -> ImageFont.FreeTypeFont:
-    for path in ("DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-                 "/System/Library/Fonts/Supplemental/Arial.ttf"):
+    # Liberation Sans (Linux, fonts-liberation) has the same metrics as Arial (macOS): identical layout on both
+    for path in ("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+                 "/System/Library/Fonts/Supplemental/Arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
         try:
             return ImageFont.truetype(path, size)
         except OSError:
@@ -34,8 +37,9 @@ def font(size: int) -> ImageFont.FreeTypeFont:
 
 
 def bold(size: int) -> ImageFont.FreeTypeFont:
-    for path in ("DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-                 "/System/Library/Fonts/Supplemental/Arial Bold.ttf"):
+    for path in ("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+                 "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+                 "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"):
         try:
             return ImageFont.truetype(path, size)
         except OSError:
@@ -223,7 +227,7 @@ def legend(d: ImageDraw.ImageDraw, doc: dict, x: int, y: int, hours: int = 48) -
     d.text((W - 16, y + 1), f"48h total {total:.1f} mm", font=bold(15), fill=BLACK, anchor="rm")
 
 
-def render(doc: dict) -> Image.Image:
+def render(doc: dict, today: date | None = None) -> Image.Image:
     img = Image.new("L", (W, H), WHITE)
     d = ImageDraw.Draw(img)
     series = doc["series"]
@@ -237,9 +241,14 @@ def render(doc: dict) -> Image.Image:
     nxt = next((r for r in series if r["step"] > current["step"]), current)
 
     # header
-    d.rectangle([0, 0, W, 56], fill=BLACK)
-    d.text((16, 28), doc["location"]["name"], font=bold(32), fill=WHITE, anchor="lm")
-    d.text((W - 16, 28), now_utc.strftime("%a %d %b"), font=font(24), fill=WHITE, anchor="rm")
+    today = today or now_utc.date()
+    special = occasion(today)
+    if special:
+        draw_header(d, special[0], special[1], bold(32), W, 56, seed=today.toordinal())
+    else:
+        d.rectangle([0, 0, W, 56], fill=BLACK)
+        d.text((16, 28), doc["location"]["name"], font=bold(32), fill=WHITE, anchor="lm")
+        d.text((W - 16, 28), today.strftime("%a %d %b"), font=font(24), fill=WHITE, anchor="rm")
 
     # current conditions
     kind = describe(current["cloud_pct"], nxt["precip_mm"], nxt["hours"] or 3)
@@ -332,10 +341,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", default="site/weather.json")
     parser.add_argument("--out", default="site/weather.png")
+    parser.add_argument("--date", help="Pretend it is this day (YYYY-MM-DD), e.g. to preview a special day's header")
     args = parser.parse_args(argv)
     with open(args.json) as f:
         doc = json.load(f)
-    render(doc).save(args.out, optimize=True)
+    today = datetime.strptime(args.date, "%Y-%m-%d").date() if args.date else None
+    render(doc, today).save(args.out, optimize=True)
     print(f"wrote {args.out}", file=sys.stderr)
     return 0
 
