@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.os.BatteryManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -53,9 +54,10 @@ public class WeatherActivity extends Activity {
             }
         });
 
+        config = Config.load(log);
         Bitmap saved = Updater.loadSaved(this);
         if (saved != null) {
-            image.setImageBitmap(saved);
+            image.setImageBitmap(oriented(saved));
             status.setVisibility(View.GONE);
         } else {
             status.setText("Waiting for the first forecast...");
@@ -140,14 +142,25 @@ public class WeatherActivity extends Activity {
             handler.postDelayed(new Runnable() {
                 public void run() {
                     image.setBackgroundColor(Color.WHITE);
-                    image.setImageBitmap(bitmap);
+                    image.setImageBitmap(oriented(bitmap));
                     releaseLater();
                 }
             }, 400);
         } else {
-            image.setImageBitmap(bitmap);
+            image.setImageBitmap(oriented(bitmap));
             releaseLater();
         }
+    }
+
+    /** Turns the image as configured, so a landscape forecast fills the screen of a reader turned on its side. */
+    private Bitmap oriented(Bitmap bitmap) {
+        int degrees = config.rotationFor(bitmap.getWidth(), bitmap.getHeight());
+        if (degrees == 0) {
+            return bitmap;
+        }
+        Matrix m = new Matrix();
+        m.postRotate(degrees);
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), m, true);
     }
 
     /** Give the e-ink panel time to finish drawing before the reader is allowed to sleep. */

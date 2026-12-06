@@ -1,6 +1,7 @@
-"""Render weather.json as a 600x800 16-grey PNG for a 6" E Ink Pearl screen (Sony PRS-T1, portrait).
+"""Render weather.json as a 16-grey PNG for a 6" E Ink Pearl screen (Sony PRS-T1): 600x800 portrait or 800x600 landscape.
 
     python render.py --json site/weather.json --out site/weather.png
+    python render.py --orientation landscape --out site/weather-landscape.png
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ import json
 import math
 import sys
 from collections import OrderedDict
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -211,7 +213,7 @@ def chart(d: ImageDraw.ImageDraw, doc: dict, temp_box: tuple[int, int, int, int]
         t += timedelta(hours=1)
 
 
-def legend(d: ImageDraw.ImageDraw, doc: dict, x: int, y: int, hours: int = 48) -> None:
+def legend(d: ImageDraw.ImageDraw, doc: dict, x: int, y: int, right: int, compact: bool, hours: int = 48) -> None:
     small = font(15)
     series = doc["series"]
     start = local(series[0]["time"])
@@ -222,12 +224,51 @@ def legend(d: ImageDraw.ImageDraw, doc: dict, x: int, y: int, hours: int = 48) -
     if doc.get("ensemble"):
         ens = doc["ensemble"]
         d.rectangle([x, y - 5, x + 12, y + 7], fill=LIGHT, outline=MID)
-        d.text((x + 18, y + 1), f"chance of rain (≥{ens['wet_6h_mm']:g} mm/6h, {ens['members']} runs)", font=small,
-               fill=BLACK, anchor="lm")
-    d.text((W - 16, y + 1), f"48h total {total:.1f} mm", font=bold(15), fill=BLACK, anchor="rm")
+        text = (f"chance ≥{ens['wet_6h_mm']:g} mm/6h" if compact
+                else f"chance of rain (≥{ens['wet_6h_mm']:g} mm/6h, {ens['members']} runs)")
+        d.text((x + 18, y + 1), text, font=small, fill=BLACK, anchor="lm")
+    d.text((right, y + 1), f"48h total {total:.1f} mm", font=bold(15), fill=BLACK, anchor="rm")
 
 
-def render(doc: dict, today: date | None = None) -> Image.Image:
+@dataclass(frozen=True)
+class Layout:
+    """Where everything goes, for one screen orientation."""
+    width: int
+    height: int
+    now_icon: tuple[int, int, int]          # centre x, centre y, size
+    now_temp: tuple[int, int]               # left middle of the big temperature
+    now_at: tuple[int, int]                 # "at 12:00"
+    now_lines: tuple[int, int, int]         # x, first y, line spacing of the description lines
+    chart_title: tuple[int, int]
+    temp_box: tuple[int, int, int, int]
+    rain_box: tuple[int, int, int, int]
+    legend: tuple[int, int, int, bool]      # x, y, right edge, compact
+    days_y: int
+    days_cols: dict = field(default_factory=dict)  # column -> x; "bar" is the chance bar's width
+
+
+PORTRAIT = Layout(
+    width=600, height=800,
+    now_icon=(110, 138, 70), now_temp=(215, 140), now_at=(215, 200), now_lines=(400, 92, 30),
+    chart_title=(16, 222), temp_box=(56, 256, 552, 386), rain_box=(56, 396, 552, 470),
+    legend=(20, 506, 584, False),
+    days_y=528,
+    days_cols={"day": 20, "icon": 140, "temps": 165, "rain": 285, "chance": 375, "bar": 70, "wind": 455},
+)
+
+LANDSCAPE = Layout(
+    width=800, height=600,
+    now_icon=(80, 122, 64), now_temp=(160, 124), now_at=(164, 184), now_lines=(24, 202, 29),
+    chart_title=(380, 64), temp_box=(420, 98, 744, 210), rain_box=(420, 218, 744, 278),
+    legend=(380, 312, 784, True),
+    days_y=326,
+    days_cols={"day": 24, "icon": 160, "temps": 190, "rain": 330, "chance": 455, "bar": 100, "wind": 610},
+)
+
+
+def render(doc: dict, today: date | None = None, layout: Layout = PORTRAIT) -> Image.Image:
+    L = layout
+    W, H = L.width, L.height
     img = Image.new("L", (W, H), WHITE)
     d = ImageDraw.Draw(img)
     series = doc["series"]
@@ -252,72 +293,73 @@ def render(doc: dict, today: date | None = None) -> Image.Image:
 
     # current conditions
     kind = describe(current["cloud_pct"], nxt["precip_mm"], nxt["hours"] or 3)
-    icon(d, 110, 138, 70, kind)
-    d.text((215, 140), f"{current['temp_c']:.0f}°", font=bold(96), fill=BLACK, anchor="lm")
-    x = 400
-    d.text((x, 92), kind, font=bold(24), fill=BLACK)
+    icon(d, *L.now_icon, kind)
+    d.text(L.now_temp, f"{current['temp_c']:.0f}°", font=bold(96), fill=BLACK, anchor="lm")
+    x, y, dy = L.now_lines
+    d.text((x, y), kind, font=bold(24), fill=BLACK)
     wind = current["wind_ms"] or 0
-    d.text((x, 124), f"{compass(current['wind_dir'])} {wind * MPH:.0f} mph", font=font(22), fill=BLACK)
+    d.text((x, y + dy), f"{compass(current['wind_dir'])} {wind * MPH:.0f} mph", font=font(22), fill=BLACK)
     if nxt["gust_ms"]:
-        d.text((x, 152), f"gusts {nxt['gust_ms'] * MPH:.0f} mph", font=font(20), fill=DARK)
+        d.text((x, y + 2 * dy), f"gusts {nxt['gust_ms'] * MPH:.0f} mph", font=font(20), fill=DARK)
     ens = doc.get("ensemble")
     upcoming = [iv for iv in (ens["intervals"] if ens else []) if local(iv["end"]) > now_utc]
     if upcoming:
-        d.text((x, 180), f"rain {upcoming[0]['chance'] * 100:.0f}% by {local(upcoming[0]['end']):%H:%M}",
+        d.text((x, y + 3 * dy), f"rain {upcoming[0]['chance'] * 100:.0f}% by {local(upcoming[0]['end']):%H:%M}",
                font=font(20), fill=DARK)
     elif current["pressure_hpa"]:
-        d.text((x, 180), f"{current['pressure_hpa']:.0f} hPa", font=font(20), fill=DARK)
-    d.text((215, 200), f"at {local(current['time']):%H:%M}", font=font(18), fill=DARK)
+        d.text((x, y + 3 * dy), f"{current['pressure_hpa']:.0f} hPa", font=font(20), fill=DARK)
+    d.text(L.now_at, f"at {local(current['time']):%H:%M}", font=font(18), fill=DARK)
 
     # 48 h chart
-    d.text((16, 222), "Next 48 hours", font=bold(22), fill=BLACK)
-    chart(d, doc, (56, 256, W - 48, 386), (56, 396, W - 48, 470))
-    legend(d, doc, 20, 506)
+    d.text(L.chart_title, "Next 48 hours", font=bold(22), fill=BLACK)
+    chart(d, doc, L.temp_box, L.rain_box)
+    legend(d, doc, *L.legend)
 
     # daily summary
+    c = L.days_cols
     ens_days = {x["date"]: x for x in (ens["days"] if ens else [])}
-    y = 528
+    y = L.days_y
     d.text((16, y), "Days ahead", font=bold(22), fill=BLACK)
     y += 34
     d.line([(16, y - 4), (W - 16, y - 4)], fill=BLACK, width=2)
     head = font(16)
-    cols = (("day", 20), ("low / high", 165), ("rain", 285), ("chance", 375), ("wind / gust", 455))
-    for label, xx in cols:
-        d.text((xx, y), label, font=head, fill=DARK)
+    for label, key in (("day", "day"), ("low / high", "temps"), ("rain", "rain"), ("chance", "chance"),
+                       ("wind / gust", "wind")):
+        d.text((c[key], y), label, font=head, fill=DARK)
     y += 24
     days = daily(series)
     known = {day["date"] for day in days.values()}
-    for date, e in ens_days.items():  # days only the ensemble reaches
-        if date not in known:
-            t = datetime.strptime(date, "%Y-%m-%d")
-            days[t.strftime("%a %d")] = {"temps": [], "rain": 0.0, "gust": 0.0, "cloud": [], "wind": [], "date": date}
+    for date_, e in ens_days.items():  # days only the ensemble reaches
+        if date_ not in known:
+            t = datetime.strptime(date_, "%Y-%m-%d")
+            days[t.strftime("%a %d")] = {"temps": [], "rain": 0.0, "gust": 0.0, "cloud": [], "wind": [], "date": date_}
     for name, day in list(days.items())[:5]:
         e = ens_days.get(day["date"])
         if len(day["temps"]) < 4 and not e:
             continue
         full = len(day["temps"]) >= 4  # the deterministic run covers enough of the day
-        d.text((20, y + 16), name, font=bold(21), fill=BLACK, anchor="lm")
+        d.text((c["day"], y + 16), name, font=bold(21), fill=BLACK, anchor="lm")
         if full:
             kind = describe(sum(day["cloud"]) / len(day["cloud"]) if day["cloud"] else None,
                             e["median_mm"] if e else day["rain"], 24)
-            icon(d, 140, y + 14, 16, kind)
-            d.text((165, y + 16), f"{min(day['temps']):.0f}°/{max(day['temps']):.0f}°", font=font(21), fill=BLACK,
-                   anchor="lm")
+            icon(d, c["icon"], y + 14, 16, kind)
+            d.text((c["temps"], y + 16), f"{min(day['temps']):.0f}°/{max(day['temps']):.0f}°", font=font(21),
+                   fill=BLACK, anchor="lm")
         else:
-            d.text((165, y + 16), "–", font=font(21), fill=DARK, anchor="lm")
+            d.text((c["temps"], y + 16), "–", font=font(21), fill=DARK, anchor="lm")
         # ensemble median for the whole day where available (the deterministic run may stop part way through)
         mm = e["median_mm"] if e else day["rain"]
-        d.text((285, y + 16), f"{mm:.1f} mm", font=font(21), fill=BLACK, anchor="lm")
+        d.text((c["rain"], y + 16), f"{mm:.1f} mm", font=font(21), fill=BLACK, anchor="lm")
         if e:
             chance = e["chance"] * 100
-            bar_x, bar_w = 375, 70
+            bar_x, bar_w = c["chance"], c["bar"]
             d.rectangle([bar_x, y + 8, bar_x + bar_w, y + 24], outline=MID)
             d.rectangle([bar_x, y + 8, bar_x + bar_w * e["chance"], y + 24], fill=LIGHT if chance < 50 else MID)
             d.text((bar_x + bar_w / 2, y + 16), f"{chance:.0f}%", font=bold(15), fill=BLACK, anchor="mm")
         if full:
             mean_wind = sum(day["wind"]) / len(day["wind"]) if day["wind"] else 0
-            d.text((455, y + 16), f"{mean_wind * MPH:.0f}/{day['gust'] * MPH:.0f} mph", font=font(21), fill=BLACK,
-                   anchor="lm")
+            d.text((c["wind"], y + 16), f"{mean_wind * MPH:.0f}/{day['gust'] * MPH:.0f} mph", font=font(21),
+                   fill=BLACK, anchor="lm")
         y += 32
         d.line([(16, y - 2), (W - 16, y - 2)], fill=LIGHT, width=1)
     if ens:
@@ -341,12 +383,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", default="site/weather.json")
     parser.add_argument("--out", default="site/weather.png")
+    parser.add_argument("--orientation", choices=["portrait", "landscape"], default="portrait",
+                        help="portrait: 600x800 (the reader upright); landscape: 800x600 (the reader on its side)")
     parser.add_argument("--date", help="Pretend it is this day (YYYY-MM-DD), e.g. to preview a special day's header")
     args = parser.parse_args(argv)
     with open(args.json) as f:
         doc = json.load(f)
     today = datetime.strptime(args.date, "%Y-%m-%d").date() if args.date else None
-    render(doc, today).save(args.out, optimize=True)
+    layout = LANDSCAPE if args.orientation == "landscape" else PORTRAIT
+    render(doc, today, layout).save(args.out, optimize=True)
     print(f"wrote {args.out}", file=sys.stderr)
     return 0
 

@@ -26,6 +26,8 @@ GitHub Actions (every 6 h, free)                         Sony PRS-T1 (Android 2.
   current conditions, a 48 h temperature line, and under it on the same time axis a rain panel. The panel has grey columns for
   the chance of rain on a fixed 0–100 % scale and black bars for the forecast amount in mm per 3 h, plus the 48 h total. The daily
   table has a chance-of-rain gauge and the ensemble's median amount. Days only the ensemble reaches show rain only.
+- `render.py --orientation landscape` draws the same content as 800×600 for a reader turned on its side. The workflow
+  publishes both `weather.png` and `weather-landscape.png`.
 - `occasions.py` swaps the header for a festive banner on special days: party poppers and confetti on birthdays (with
   hearts on 14 February), Santa's sleigh with reindeer on Christmas Day, and Big Ben at midnight with fireworks and a
   popping champagne bottle on New Year's Day. Edit `OCCASIONS` to add days or names. Preview one
@@ -64,6 +66,9 @@ The app's behaviour:
 - If the app switched Wi-Fi on, it switches it off again afterwards.
 - It does a black flash before drawing, to clear e-ink ghosting.
 - It keeps the screen on only while on USB power. Set `keep_awake=always` for a permanently powered display.
+- `orientation=landscape` in `eink_weather.txt` makes it fetch `weather-landscape.png` and turn it 90° to fill the portrait
+  panel. Use `rotate=270` if you turn the reader the other way. The app rotates the image itself, so it doesn't depend on
+  the Sony firmware rotating the screen.
 - Settings come from `eink_weather.txt` in the root of the READER volume (see `android/eink_weather.txt`).
 - It logs to logcat and to `eink_weather.log` on the READER volume.
 

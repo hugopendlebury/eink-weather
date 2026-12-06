@@ -37,6 +37,7 @@ jobs:
           mkdir -p site
           python fetch.py --out site/weather.json
           python render.py --json site/weather.json --out site/weather.png
+          python render.py --json site/weather.json --orientation landscape --out site/weather-landscape.png
           cp index.html site/
       - name: Publish to the gh-pages branch
         env:

@@ -12,7 +12,10 @@ import android.os.Environment;
  * READER volume when the PRS-T1 is plugged into a computer), one {@code key=value} per line:
  *
  * <pre>
- * url=https://hugopendlebury.github.io/eink-weather/weather.png
+ * orientation=portrait     # portrait (reader upright) | landscape (reader on its side)
+ * rotate=auto             # auto | 0 | 90 | 180 | 270: degrees clockwise to turn the image before showing it;
+ *                         # auto turns a landscape image 90 (use 270 if you turn the reader the other way)
+ * url=https://hugopendlebury.github.io/eink-weather/weather.png   # default depends on orientation
  * interval_minutes=180
  * ntp=pool.ntp.org
  * keep_awake=charging      # charging | always | never
@@ -23,7 +26,11 @@ import android.os.Environment;
 final class Config {
     static final String FILE_NAME = "eink_weather.txt";
 
-    String url = "https://hugopendlebury.github.io/eink-weather/weather.png";
+    static final String BASE_URL = "https://hugopendlebury.github.io/eink-weather/";
+
+    String url;
+    String orientation = "portrait";
+    String rotate = "auto";
     int intervalMinutes = 180;
     String ntp = "pool.ntp.org";
     String keepAwake = "charging";
@@ -38,7 +45,7 @@ final class Config {
         Config c = new Config();
         File f = new File(storageRoot(), FILE_NAME);
         if (!f.exists()) {
-            return c;
+            return c.withDefaults();
         }
         BufferedReader r = null;
         try {
@@ -57,6 +64,10 @@ final class Config {
                 String value = line.substring(eq + 1).trim();
                 if (key.equals("url")) {
                     c.url = value;
+                } else if (key.equals("orientation")) {
+                    c.orientation = value;
+                } else if (key.equals("rotate")) {
+                    c.rotate = value;
                 } else if (key.equals("interval_minutes")) {
                     c.intervalMinutes = Math.max(15, Integer.parseInt(value));
                 } else if (key.equals("ntp")) {
@@ -82,6 +93,25 @@ final class Config {
                 }
             }
         }
-        return c;
+        return c.withDefaults();
+    }
+
+    private Config withDefaults() {
+        if (url == null || url.length() == 0) {
+            url = BASE_URL + ("landscape".equals(orientation) ? "weather-landscape.png" : "weather.png");
+        }
+        return this;
+    }
+
+    /** Degrees clockwise to turn an image of this size before showing it on the portrait screen. */
+    int rotationFor(int width, int height) {
+        if ("auto".equals(rotate)) {
+            return width > height ? 90 : 0;
+        }
+        try {
+            return ((Integer.parseInt(rotate) % 360) + 360) % 360;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 }

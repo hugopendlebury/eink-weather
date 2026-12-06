@@ -1,5 +1,9 @@
 # Copy to the root of the reader's internal storage (the READER volume over USB). All lines are optional.
-url=https://hugopendlebury.github.io/eink-weather/weather.png
+# portrait = reader upright; landscape = reader on its side (fetches weather-landscape.png)
+orientation=portrait
+# degrees clockwise to turn the image: auto turns a landscape image 90; use 270 if you turn the reader the other way
+rotate=auto
+# url=https://hugopendlebury.github.io/eink-weather/weather.png   (default follows orientation)
 interval_minutes=180
 ntp=pool.ntp.org
 # charging = keep the screen on only while on USB power (recommended); always | never
