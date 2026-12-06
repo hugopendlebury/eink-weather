@@ -22,6 +22,9 @@ import android.os.Environment;
  * wifi_off_after=true      # switch Wi-Fi off again after the download if the app switched it on
  * flash=true               # black flash before drawing, to clear e-ink ghosting
  * </pre>
+ *
+ * A long press on the screen cycles the orientation (portrait, landscape, landscape turned the other way); that choice
+ * is remembered by the app and overrides {@code orientation} and {@code rotate} here.
  */
 final class Config {
     static final String FILE_NAME = "eink_weather.txt";
@@ -40,6 +43,38 @@ final class Config {
     static File storageRoot() {
         return Environment.getExternalStorageDirectory();
     }
+
+    /** The orientations a long press cycles through, in order. */
+    static final String[] CHOICES = {"portrait", "landscape", "landscape-flipped"};
+
+    /** Settings from the file, then {@code choice} (one of {@link #CHOICES}, or null) on top. */
+    static Config load(Log log, String choice) {
+        Config c = load(log);
+        if ("portrait".equals(choice)) {
+            c.orientation = "portrait";
+            c.rotate = "auto";
+        } else if ("landscape".equals(choice)) {
+            c.orientation = "landscape";
+            c.rotate = "90";
+        } else if ("landscape-flipped".equals(choice)) {
+            c.orientation = "landscape";
+            c.rotate = "270";
+        }
+        if (!c.urlFromFile) {
+            c.url = null;
+        }
+        return c.withDefaults();
+    }
+
+    /** Which of {@link #CHOICES} the current settings amount to. */
+    String choice() {
+        if (!"landscape".equals(orientation)) {
+            return "portrait";
+        }
+        return "270".equals(rotate) ? "landscape-flipped" : "landscape";
+    }
+
+    private boolean urlFromFile;
 
     static Config load(Log log) {
         Config c = new Config();
@@ -64,6 +99,7 @@ final class Config {
                 String value = line.substring(eq + 1).trim();
                 if (key.equals("url")) {
                     c.url = value;
+                    c.urlFromFile = value.length() > 0;
                 } else if (key.equals("orientation")) {
                     c.orientation = value;
                 } else if (key.equals("rotate")) {
@@ -108,10 +144,16 @@ final class Config {
         if ("auto".equals(rotate)) {
             return width > height ? 90 : 0;
         }
+        int degrees;
         try {
-            return ((Integer.parseInt(rotate) % 360) + 360) % 360;
+            degrees = ((Integer.parseInt(rotate) % 360) + 360) % 360;
         } catch (NumberFormatException e) {
             return 0;
         }
+        // a quarter turn is for a landscape image; a portrait one (e.g. still the old image just after a turn) stays upright
+        if (width <= height && (degrees == 90 || degrees == 270)) {
+            return 0;
+        }
+        return degrees;
     }
 }

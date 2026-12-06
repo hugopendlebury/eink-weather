@@ -26,6 +26,7 @@ GitHub Actions (every 6 h, free)                         Sony PRS-T1 (Android 2.
   current conditions, a 48 h temperature line, and under it on the same time axis a rain panel. The panel has grey columns for
   the chance of rain on a fixed 0–100 % scale and black bars for the forecast amount in mm per 3 h, plus the 48 h total. The daily
   table has a chance-of-rain gauge and the ensemble's median amount. Days only the ensemble reaches show rain only.
+- The bottom-right corner (`BATTERY_BOX`, 88×26 px) is left blank. The reader app draws its battery level there.
 - `render.py --orientation landscape` draws the same content as 800×600 for a reader turned on its side. The workflow
   publishes both `weather.png` and `weather-landscape.png`.
 - `occasions.py` swaps the header for a festive banner on special days: party poppers and confetti on birthdays (with
@@ -66,19 +67,29 @@ The app's behaviour:
 - If the app switched Wi-Fi on, it switches it off again afterwards.
 - It does a black flash before drawing, to clear e-ink ghosting.
 - It keeps the screen on only while on USB power. Set `keep_awake=always` for a permanently powered display.
+- It draws the reader's battery level (with a bolt while charging) in the image's bottom-right corner, redrawn in 5 % steps.
+- **Press and hold** the screen to turn the forecast: portrait → landscape → landscape the other way. The reader has no
+  orientation sensor, so it can't notice by itself. The choice is remembered, and the matching image is downloaded.
 - `orientation=landscape` in `eink_weather.txt` makes it fetch `weather-landscape.png` and turn it 90° to fill the portrait
   panel. Use `rotate=270` if you turn the reader the other way. The app rotates the image itself, so it doesn't depend on
   the Sony firmware rotating the screen.
 - Settings come from `eink_weather.txt` in the root of the READER volume (see `android/eink_weather.txt`).
 - It logs to logcat and to `eink_weather.log` on the READER volume.
 
-Installing it needs a **rooted** PRS-T1 with adb, which the stock firmware can't do. See the MobileRead PRS-T1 forum for the root
-package that matches your firmware (Settings > About). Back up the READER volume first. Then run `android/install.sh`.
+Installing it needs adb, which the stock firmware has switched off. On firmware 1.0.04 the MobileRead `enable-adb` package
+(porkupan's flash_packages) switches it on by changing only the boot ramdisk; `disable-adb` puts the stock one back.
+Copy its files to the root of the READER volume, then start the reader holding Home + Menu. Root isn't needed:
+`adb install` works as is. After every replug, switch USB debugging off and on again on the reader before adb sees it.
+Then run `android/install.sh`.
 
-## Not yet verified on the device
+## Verified on the device (PRS-T1, firmware 1.0.04.12210)
 
-- That the app starts and draws on the T1. It is built for API 8 and its API use was checked, but it has not run on Dalvik yet.
-- The speed of the pure-Java TLS 1.3 handshake on the 800 MHz i.MX508. It takes 0.25 s on a desktop JVM, so expect a few seconds.
+- The app starts, draws full screen and works as the home screen.
+- Wi-Fi on → SNTP → TLS 1.3 (ChaCha20-Poly1305) to GitHub Pages → 23 KB image → Wi-Fi off takes about 22 s. The first
+  TLS handshake takes 2.8 s on the i.MX508; with the app already loaded, 0.3 s.
+
+## Not yet verified
+
 - What the T1 shows when it goes to sleep. Sony's sleep screen may cover the forecast when on battery, which is why
   `keep_awake=charging` is the default.
 - Whether the black flash triggers a full e-ink refresh with Sony's EPD driver.

@@ -231,6 +231,11 @@ def legend(d: ImageDraw.ImageDraw, doc: dict, x: int, y: int, right: int, compac
     d.text((right, y + 1), f"48h total {total:.1f} mm", font=bold(15), fill=BLACK, anchor="rm")
 
 
+# Bottom-right corner left blank (width, height in px) for the reader app to draw its battery level into;
+# keep in step with BATTERY_W/BATTERY_H in android/src/eink/weather/BatteryBadge.java.
+BATTERY_BOX = (88, 26)
+
+
 @dataclass(frozen=True)
 class Layout:
     """Where everything goes, for one screen orientation."""
@@ -373,8 +378,15 @@ def render(doc: dict, today: date | None = None, layout: Layout = PORTRAIT) -> I
     if doc.get("extended_from"):
         first = next(r for r in series if r.get("run"))
         ext = f" · from {local(first['time']):%a}: {local(doc['extended_from']):%H}z run"
-    d.text((W // 2, H - 6), f"{doc['model']} · run {run:%d %b %H:%M}{ext} · made {gen:%H:%M}", font=font(15),
-           fill=DARK, anchor="mb")
+    # left-aligned, so the bottom-right corner stays blank for the reader's battery gauge
+    text = f"{doc['model'].replace(' open data', '')} · run {run:%d %b %H:%M}{ext} · made {gen:%H:%M}"
+    room = W - BATTERY_BOX[0] - 12 - 8
+    size = 15
+    while size > 11 and d.textlength(text, font=font(size)) > room:
+        size -= 1
+    d.text((12, H - 6), text, font=font(size), fill=DARK, anchor="lb")
+    bw, bh = BATTERY_BOX
+    d.rectangle([W - bw, H - bh, W - 1, H - 1], fill=WHITE)
 
     # quantise to the 16 grey levels the panel can show
     return img.point(lambda v: round(v / 17) * 17)
