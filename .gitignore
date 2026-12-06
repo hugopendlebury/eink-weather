@@ -3,3 +3,6 @@ __pycache__/
 site/
 android/.tools/
 android/build/
+.DS_Store
+# local previews
+/*.png
