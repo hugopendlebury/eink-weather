@@ -317,7 +317,11 @@ def render(doc: dict) -> Image.Image:
 
     # footer
     gen = local(doc["generated"])
-    d.text((W // 2, H - 6), f"{doc['model']} · run {run:%d %b %H:%M} · made {gen:%H:%M}", font=font(15),
+    ext = ""
+    if doc.get("extended_from"):
+        first = next(r for r in series if r.get("run"))
+        ext = f" · from {local(first['time']):%a}: {local(doc['extended_from']):%H}z run"
+    d.text((W // 2, H - 6), f"{doc['model']} · run {run:%d %b %H:%M}{ext} · made {gen:%H:%M}", font=font(15),
            fill=DARK, anchor="mb")
 
     # quantise to the 16 grey levels the panel can show

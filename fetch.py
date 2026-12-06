@@ -209,6 +209,26 @@ def main(argv: list[str] | None = None) -> int:
     with ThreadPoolExecutor(max_workers=6) as pool:
         results = dict(zip(steps, pool.map(lambda s: read_step(run, s, locations), steps)))
 
+    series = build_series(run, results)
+    extended_from = None
+    if run.hour in (6, 18):
+        # 06/18z runs stop at 90 h: continue the days ahead with the 00/12z run before it, which reaches 144 h
+        prev = run - timedelta(hours=6)
+        last = run + timedelta(hours=steps[-1])
+        # from the step at the end of this run (the base for precipitation differences) onwards
+        ext_steps = [s for s in steps_for(prev.hour) if prev + timedelta(hours=s) >= last]
+        try:
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                ext = dict(zip(ext_steps, pool.map(lambda s: read_step(prev, s, locations), ext_steps)))
+            ext_series = build_series(prev, ext)[1:]  # the first row only provides the precipitation base
+            for row in ext_series:
+                row["run"] = prev.isoformat().replace("+00:00", "Z")
+            series += ext_series
+            extended_from = prev.isoformat().replace("+00:00", "Z")
+            print(f"extended to {ext_series[-1]['time']} with the {prev:%H}z run", file=sys.stderr)
+        except Exception as e:
+            print(f"could not extend with the {prev:%H}z run: {e!r}", file=sys.stderr)
+
     ensemble = None
     if not args.no_ensemble:
         ens_run = latest_ens_run(now)
@@ -228,7 +248,8 @@ def main(argv: list[str] | None = None) -> int:
         "model": "ECMWF IFS 0.25° open data",
         "run": run.isoformat().replace("+00:00", "Z"),
         "generated": now.replace(microsecond=0).isoformat().replace("+00:00", "Z"),
-        "series": build_series(run, results),
+        "extended_from": extended_from,
+        "series": series,
         "ensemble": ensemble,
     }
     with open(args.out, "w") as f:

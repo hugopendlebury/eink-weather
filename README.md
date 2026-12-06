@@ -20,6 +20,8 @@ GitHub Actions (every 6 h, free)                         Sony PRS-T1 (Android 2.
   about 18 MB per step and about 450 MB per update. Each 6 h block gets the share of runs with at least 0.2 mm, and
   each (UTC) day gets the share with at least 1 mm plus the runs' median and 90th-percentile amounts. `--no-ensemble`
   skips it. It took about 5 min on a slow home link; a GitHub runner is much faster.
+- 06z/18z runs stop at 90 h, so the days after that come from the 00z/12z run six hours earlier (only its later steps,
+  about 40 MB).
 - `render.py` draws `weather.png`: 600×800 portrait (the T1's native orientation), quantised to the panel's 16 greys, with
   current conditions, a 48 h temperature line, and under it on the same time axis a rain panel. The panel has grey columns for
   the chance of rain on a fixed 0–100 % scale and black bars for the forecast amount in mm per 3 h, plus the 48 h total. The daily
